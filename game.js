@@ -4,6 +4,10 @@ const byId = id => document.getElementById(id);
 const canvas = byId('battle');
 const ctx = canvas.getContext('2d');
 const shop = byId('shop');
+const modeMenu = byId('mode-menu');
+const duelResult = byId('duel-result');
+const LOCAL_TARGET = 3;
+const SIDE_COLORS = ['#d5fa71', '#ff927a'];
 const weaponSelect = byId('weapon');
 // Everything in this file is authored in a fixed 1000 × 520 logical space — every radius, speed and
 // position below means that. The canvas itself is 1/PIXEL of that in each direction and CSS scales it
@@ -98,6 +102,14 @@ let selected = 'basic';
 let powerHold = 0;
 let fineAim = false;
 let lastPower = null;
+let mode = 'solo', started = false, matchScores = [0, 0], firstSide = 0;
+let playerLoadouts = ['basic', 'basic'], playerPowerMarks = [null, null];
+const local = () => mode === 'local';
+const consoleSide = () => local() ? active : 0;
+const turnTank = () => tanks[consoleSide()];
+const tankLabel = index => local() ? 'Player ' + (index + 1) : index === 0 ? 'You' : 'CPU';
+const economyLevel = () => local() ? 1 : level;
+const duelLabel = () => (local() ? 'DUEL ' : 'LEVEL ') + String(level).padStart(2, '0');
 
 function makeMap() {
   map = ['Salt Flats', 'Iron Hills', 'Rooftop District'][Math.floor(Math.random() * 3)];
@@ -204,7 +216,8 @@ function setStatus(message) {
 }
 
 function updateHud() {
-  const player = tanks[0];
+  const side = consoleSide(), player = turnTank(), enemy = tanks[1 - side];
+  const powerMark = local() ? playerPowerMarks[side] : lastPower;
   // The tier suffix appears only once the hull is upgraded, so the standard bench is untouched.
   const tier = armorTier(player.armorMax);
   const hull = tier.tier > 1 ? ' · ' + tier.short : '';
@@ -215,20 +228,29 @@ function updateHud() {
     byId(id + '-meter').value = value;
   }
   byId('cash').textContent = '$' + player.cash;
-  byId('turn').textContent = 'LEVEL ' + String(level).padStart(2, '0') + ' · ROUND ' + String(round).padStart(2, '0');
-  byId('multiplier').textContent = progression.reward(level).toFixed(1) + '× REWARDS';
-  byId('power-tick').style.setProperty('--at', (lastPower === null ? 0 : clamp(lastPower, 0, 100)) + '%');
+  byId('turn').textContent = duelLabel() + ' · ROUND ' + String(round).padStart(2, '0');
+  byId('multiplier').textContent = progression.reward(economyLevel()).toFixed(1) + '× REWARDS';
+  byId('power-tick').style.setProperty('--at', (powerMark === null ? 0 : clamp(powerMark, 0, 100)) + '%');
   // The battlefield power gauge mirrors the HUD: fill is the live power, the red mark is the power
   // of your last shot, so you can dial back to it without reading the number.
   byId('power-gauge').textContent = String(Math.round(player.power));
   byId('power-fill').style.setProperty('--level', clamp(player.power, 0, 100) + '%');
-  byId('power-mark').style.setProperty('--at', (lastPower === null ? 0 : clamp(lastPower, 0, 100)) + '%');
+  byId('power-mark').style.setProperty('--at', (powerMark === null ? 0 : clamp(powerMark, 0, 100)) + '%');
   // An empty shield is no longer the end of a tank's defence once hull points exist, so the
   // enemy readout names them explicitly rather than implying "empty bar = one hit kills".
-  byId('enemy').textContent = !tanks[1].alive ? 'CPU / DOWN'
-    : 'CPU / ' + (tanks[1].hp ? tanks[1].hp + ' HP' : 'NO SHIELD') + (tanks[1].armorMax > 1 ? ' · HULL ' + tanks[1].armor : '');
+  const enemyLabel = local() ? 'P' + (2 - side) : 'CPU';
+  byId('enemy').textContent = enemyLabel + ' / ' + (!enemy.alive ? 'DOWN'
+    : (enemy.hp ? enemy.hp + ' HP' : 'NO SHIELD') + (enemy.armorMax > 1 ? ' · HULL ' + enemy.armor : ''));
+  const matchline = byId('matchline');
+  matchline.hidden = !local();
+  document.body.classList.toggle('p2-turn', local() && side === 1);
+  if (local()) {
+    byId('local-p1').textContent = 'P1 · ' + matchScores[0];
+    byId('local-p2').textContent = 'P2 · ' + matchScores[1];
+    const turnLabel = phase === 'result' ? 'DUEL COMPLETE' : tankLabel(side).toUpperCase() + (phase === 'flight' ? ' · SHOT IN FLIGHT' : ' · YOUR TURN');
+    if (byId('local-turn').textContent !== turnLabel) byId('local-turn').textContent = turnLabel;
+  }
   byId('wind').textContent = wind ? 'WIND ' + (wind > 0 ? '▶ ' : '◀ ') + Math.abs(wind) : 'WIND · CALM';
-  const enemy = tanks[1];
   const shield = enemy.alive ? clamp(enemy.hp, 0, SHIELD_MAX) : 0;
   const threat = enemy.alive ? weapons[selected].damage : 0;
   const strip = Math.min(threat, shield);
@@ -242,17 +264,20 @@ function updateHud() {
 }
 
 function updateWeapons() {
+  const tank = turnTank();
+  if (local()) selected = playerLoadouts[active];
   weaponSelect.replaceChildren(...Object.entries(weapons).map(([id, weapon]) => {
-    const count = tanks[0].ammo[id];
+    const count = tank.ammo[id];
     const option = new Option(weapon.name + ' · ' + (count === Infinity ? '∞' : count), id);
     option.disabled = count === 0;
     return option;
   }));
-  if (!tanks[0].ammo[selected]) selected = 'basic';
+  if (!tank.ammo[selected]) selected = 'basic';
+  if (local()) playerLoadouts[active] = selected;
   weaponSelect.value = selected;
 }
 
-const priceOf = item => Math.round(item.price * progression.price(level));
+const priceOf = item => Math.round(item.price * progression.price(economyLevel()));
 
 function canBuy(tank, item) {
   return tank.cash >= priceOf(item)
@@ -270,7 +295,7 @@ function purchase(tank, item) {
     // refills the first from the second, so the upgrade survives every duel in the run.
     tank.armorMax = item.armor;
     tank.armor = item.armor;
-    tank.color = armorColor(item.armor);
+    if (!local()) tank.color = armorColor(item.armor);
   } else if (item.id === 'fuel') tank.fuel = Math.min(100, tank.fuel + 45);
   else tank.ammo[item.id]++;
   return true;
@@ -288,11 +313,16 @@ const ammoFor = tank => [...catalog[0][1], ...catalog[2][1]]
   .find(item => canBuy(tank, item));
 
 function updateShop() {
-  byId('shop-cash').textContent = '$' + tanks[0].cash;
+  const tank = turnTank();
+  byId('shop-cash').textContent = '$' + tank.cash;
   for (const button of byId('catalog').querySelectorAll('button')) {
-    button.disabled = !canBuy(tanks[0], button.item);
+    button.disabled = !canBuy(tank, button.item);
     const tag = button.querySelector('b');
     if (tag) tag.textContent = '$' + priceOf(button.item);
+    if (button.item.armor) {
+      button.querySelector('i').style.setProperty('--swatch', local() ? SIDE_COLORS[active] : armorColor(button.item.armor));
+      button.querySelector('span').textContent = local() ? button.item.armor + ' hull hits · keeps team color' : button.item.detail;
+    }
   }
 }
 
@@ -316,7 +346,7 @@ for (const [category, items] of catalog) {
     }
     button.append(item.name, detail, price);
     button.onclick = () => {
-      if (phase === 'shop' && purchase(tanks[0], item)) {
+      if (phase === 'shop' && !modeMenu.open && purchase(turnTank(), item)) {
         byId('shop-note').textContent = item.name + ' equipped or added to inventory.';
         updateShop();
         updateWeapons();
@@ -328,14 +358,16 @@ for (const [category, items] of catalog) {
   byId('catalog').append(section);
 }
 
-function openShop(message) {
+function openShop(message, next = 0) {
   clearControls();
-  active = 0;
+  active = next;
   phase = 'shop';
-  tanks[0].travel = 0;
+  turnTank().travel = 0;
   setStatus(message);
-  byId('shop-turn').textContent = 'LEVEL ' + String(level).padStart(2, '0') + ' · SUPPLY DEPOT';
-  byId('shop-note').textContent = level === 1 && round === 1 ? 'Select supplies or head straight to the field.' : message;
+  byId('shop-turn').textContent = duelLabel() + (local() ? ' · ROUND ' + String(round).padStart(2, '0') : ' · SUPPLY DEPOT');
+  byId('shop-title').textContent = local() ? 'Pass to ' + tankLabel(active) : 'Supply depot';
+  byId('shop-note').textContent = local() ? message : level === 1 && round === 1 ? 'Select supplies or head straight to the field.' : message;
+  byId('deploy').textContent = local() ? tankLabel(active) + ' ready →' : 'DEPLOY TANK →';
   updateShop();
   updateWeapons();
   updateHud();
@@ -343,24 +375,50 @@ function openShop(message) {
 }
 
 function deploy() {
-  if (phase !== 'shop') return;
+  if (phase !== 'shop' || modeMenu.open) return;
   phase = 'aim';
   shop.close();
-  setStatus(previousSummary || 'Your shot. Adjust angle and power, or spend fuel to reposition.');
+  setStatus(local() ? tankLabel(active) + ': aim and fire. One shot, then pass the controls.' : previousSummary || 'Your shot. Adjust angle and power, or spend fuel to reposition.');
   updateHud();
   byId('fire').focus({ preventScroll: true });
 }
 
-function reset() {
-  if (shop.open) shop.close();
-  round = 1;
+function openModeMenu() {
+  clearControls();
+  byId('resume-match').hidden = !started;
+  if (!modeMenu.open) modeMenu.showModal();
+}
+
+function reset(nextMode = mode, open = true) {
+  for (const dialog of [modeMenu,shop,duelResult]) if (dialog.open) dialog.close();
+  clearControls();
+  mode = nextMode;
+  started = open;
   level = 1;
+  firstSide = 0;
+  matchScores = [0, 0];
+  setupDuel(open);
+}
+
+function setupDuel(open = true) {
+  round = 1;
   makeMap();
   rollWind();
-  tanks = [makeTank(115, armorColor(1), 53), makeTank(875, '#ff927a', 127)];
-  tanks[1].cash = progression.cpuCash(level);
-  tanks[1].hp = progression.cpuShield(level);
-  tanks[1].armor = tanks[1].armorMax = progression.cpuArmor(level);
+  tanks = [makeTank(115, SIDE_COLORS[0], 53), makeTank(875, SIDE_COLORS[1], 127)];
+  if (local()) {
+    for (const tank of tanks) {
+      tank.hp = 1; // Equal starting gear; neither side can erase an unshielded opponent on shot one.
+      tank.cash = 75;
+    }
+  } else {
+    tanks[1].cash = progression.cpuCash(level);
+    tanks[1].hp = progression.cpuShield(level);
+    tanks[1].armor = tanks[1].armorMax = progression.cpuArmor(level);
+  }
+  playerLoadouts = ['basic', 'basic'];
+  playerPowerMarks = [null, null];
+  active = local() ? firstSide : 0;
+  phase = 'menu';
   previousSummary = '';
   lastPower = null;
   shells = [];
@@ -370,7 +428,8 @@ function reset() {
   botDelay = 0;
   selected = 'basic';
   byId('map').textContent = map.toUpperCase();
-  openShop('New battlefield. Your tank is on the left.');
+  if (open) openShop(local() ? tankLabel(firstSide) + ' shoots first. Both tanks start with the same gear.' : 'New battlefield. Your tank is on the left.', active);
+  else { updateWeapons(); updateHud(); }
 }
 
 function drive(tank, direction, dt) {
@@ -396,9 +455,10 @@ function launch(tank, angle, power, id) {
 
 function fire(id) {
   const tank = tanks[active];
-  if ((phase !== 'aim' && phase !== 'bot') || !tank.ammo[id]) return;
+  if (modeMenu.open || (phase !== 'aim' && phase !== 'bot') || !tank.ammo[id]) return;
   tank.ammo[id]--;
-  if (!active) lastPower = tank.power;
+  if (local()) playerPowerMarks[active] = tank.power;
+  else if (!active) lastPower = tank.power;
   report = { earned: 0, hits: 0, shields: 0, armor: 0, near: 0, falls: 0, initialY: tanks[1 - active].y };
   const offsets = id === 'spread' ? [-10, -5, 0, 5, 10] : [0];
   shells = offsets.map(offset => launch(tank, clamp(tank.angle + offset, 1, 179), tank.power, id));
@@ -406,7 +466,7 @@ function fire(id) {
   clearControls();
   updateWeapons();
   updateHud();
-  setStatus((active ? 'CPU' : 'You') + ' fired ' + weapons[id].name + '.');
+  setStatus(tankLabel(active) + ' fired ' + weapons[id].name + '.');
 }
 
 function collision(x, y, shooter) {
@@ -432,7 +492,7 @@ function advance(shell, shooter, step) {
 }
 
 function reward(amount, kind) {
-  const scaled = Math.round(amount * progression.reward(level));
+  const scaled = Math.round(amount * progression.reward(economyLevel()));
   report.earned += scaled;
   report[kind]++;
   tanks[active].cash += scaled;
@@ -503,9 +563,16 @@ function finishShot() {
   if (report.armor) tags.push('hull hit ×' + report.armor);
   if (report.near) tags.push('near miss ×' + report.near);
   if (report.falls) tags.push('fall bonus');
-  const summary = (active ? 'CPU' : 'You') + (report.earned ? ' earned $' + report.earned + ' (' + tags.join(', ') + ').' : ' earned $0.');
+  const summary = tankLabel(active) + (report.earned ? ' earned $' + report.earned + ' (' + tags.join(', ') + ').' : ' earned $0.');
   if (!tanks[0].alive || !tanks[1].alive) {
-    nextLevel(summary);
+    if (local()) finishLocalDuel(summary);
+    else nextLevel(summary);
+    return;
+  }
+  if (local()) {
+    const next = 1 - active;
+    if (next === firstSide) round++;
+    openShop(summary + ' Pass the controls to ' + tankLabel(next) + '.', next);
     return;
   }
   if (active === 0) {
@@ -521,6 +588,31 @@ function finishShot() {
     previousSummary += ' ' + summary;
     openShop(previousSummary.trim());
   }
+}
+
+function finishLocalDuel(summary) {
+  const winner = tanks[0].alive ? 0 : tanks[1].alive ? 1 : null;
+  if (winner !== null) matchScores[winner]++;
+  const matchOver = matchScores.some(score => score >= LOCAL_TARGET);
+  phase = 'result';
+  clearControls();
+  const title = winner === null ? 'Draw. No point awarded.' : tankLabel(winner) + (matchOver ? ' wins the match!' : ' wins the duel!');
+  setStatus(title + ' ' + summary);
+  byId('duel-heading').textContent = matchOver ? 'MATCH COMPLETE' : duelLabel() + ' COMPLETE';
+  byId('duel-title').textContent = title;
+  byId('duel-detail').textContent = 'Player 1: ' + matchScores[0] + ' · Player 2: ' + matchScores[1] + ' · First to ' + LOCAL_TARGET;
+  byId('next-duel').textContent = matchOver ? 'Rematch →' : 'Next duel →';
+  updateHud();
+  duelResult.showModal();
+}
+
+function continueLocal() {
+  if (!local() || phase !== 'result' || modeMenu.open) return;
+  if (matchScores.some(score => score >= LOCAL_TARGET)) { reset('local'); return; }
+  duelResult.close();
+  firstSide = 1 - firstSide;
+  level++;
+  setupDuel();
 }
 
 function nextLevel(summary) {
@@ -591,10 +683,11 @@ function aimBot() {
 }
 
 function update(dt) {
+  if (modeMenu.open || phase === 'menu') return;
   for (const tank of tanks) if (tank.alive) settleTank(tank, dt);
   effects = effects.filter(effect => (effect.age += dt) < .58);
   if (phase === 'aim') {
-    const player = tanks[0];
+    const player = turnTank();
     const down = (...keys) => keys.some(key => [...held.values()].includes(key));
     // Touch buttons write the same logical keys into `held`, so this one expression serves both.
     const turn = clamp(Number(down('arrowleft', 'a')) - Number(down('arrowright', 'd')), -1, 1);
@@ -609,7 +702,7 @@ function update(dt) {
       updateHud();
     }
   }
-  if (phase === 'bot') {
+  if (!local() && phase === 'bot') {
     botDelay -= dt;
     if (botDelay > 0 && botDelay < .55 && round % 2 === 0) drive(tanks[1], tanks[1].x > W * .73 ? -1 : 1, dt);
     if (botDelay <= 0) aimBot();
@@ -791,7 +884,7 @@ function drawTank(tank, index) {
   ctx.font = 'bold 16px monospace';
   ctx.textAlign = 'center';
   ctx.fillStyle = color;
-  ctx.fillText(index === 0 ? 'YOU' : 'CPU', 0, -58);
+  ctx.fillText(local() ? 'P' + (index + 1) : index === 0 ? 'YOU' : 'CPU', 0, -58);
   // Hull pips: one per tier, filled while the hull holds. Drawn only above tier 1, so a standard
   // tank looks exactly as it always has, and the CPU's tiers are visible without the gauge.
   // y = -84 clears the 16px label, whose top edge sits at about -70.
@@ -844,7 +937,7 @@ function draw() {
 
 const controlKeys = new Set(['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'z', 'x']);
 window.addEventListener('keydown', event => {
-  if (phase !== 'aim' || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (modeMenu.open || phase !== 'aim' || event.ctrlKey || event.metaKey || event.altKey) return;
   const key = event.key.toLowerCase();
   if (event.target === weaponSelect) return;
   if (controlKeys.has(key)) {
@@ -862,8 +955,8 @@ window.addEventListener('keydown', event => { if (event.key === 'Shift') fineAim
 window.addEventListener('keyup', event => { if (event.key === 'Shift') fineAim = false; });
 
 function nudge(key) {
-  const player = tanks[0];
-  if (phase !== 'aim' || !player) return;
+  const player = turnTank();
+  if (modeMenu.open || phase !== 'aim' || !player) return;
   if (key === 'arrowup' || key === 'w') player.power = clamp(player.power + 1, 1, 100);
   else if (key === 'arrowdown' || key === 's') player.power = clamp(player.power - 1, 1, 100);
   else if (key === 'arrowleft' || key === 'a') player.angle = clamp(player.angle + 1, 1, 179);
@@ -878,7 +971,7 @@ function nudge(key) {
 for (const button of document.querySelectorAll('[data-hold]')) {
   button.addEventListener('pointerdown', event => {
     event.preventDefault();
-    if (phase !== 'aim') return;
+    if (modeMenu.open || phase !== 'aim') return;
     try { button.setPointerCapture(event.pointerId); } catch { /* pointer already released */ }
     nudge(button.dataset.hold);
     held.set(event.pointerId, button.dataset.hold);
@@ -922,11 +1015,23 @@ if (canFullscreen) {
   for (const button of fullscreenButtons) button.remove();
 }
 
-byId('reset').onclick = reset;
+byId('reset').onclick = () => reset();
+for (const id of ['modes','shop-modes','result-modes']) byId(id).onclick = openModeMenu;
+byId('pick-solo').onclick = () => reset('solo');
+byId('pick-local').onclick = () => reset('local');
+byId('resume-match').onclick = () => modeMenu.close();
+byId('next-duel').onclick = continueLocal;
+modeMenu.addEventListener('cancel', event => { if (!started) event.preventDefault(); });
+duelResult.addEventListener('cancel', event => event.preventDefault());
 byId('deploy').onclick = deploy;
 byId('fire').onclick = () => { if (phase === 'aim') fire(selected); };
 shop.addEventListener('cancel', event => { event.preventDefault(); deploy(); });
-weaponSelect.onchange = () => { selected = weaponSelect.value; };
+weaponSelect.onchange = () => {
+  if (phase !== 'aim' || modeMenu.open) return;
+  selected = weaponSelect.value;
+  if (local()) playerLoadouts[active] = selected;
+  updateHud();
+};
 
 function frame(now) {
   accumulator += Math.min(.075, (now - (last || now)) / 1000);
@@ -939,5 +1044,6 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-reset();
+reset('solo', false);
+openModeMenu();
 requestAnimationFrame(frame);

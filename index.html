@@ -11,7 +11,7 @@
 </head>
 <body>
 <main>
-<header><div><span class="eyebrow">FIELD SYSTEMS / ARTILLERY DUEL</span><h1>TORCHED <span>PLANET</span></h1></div><div class="head-actions"><button id="fullscreen" class="fs" aria-label="Enter fullscreen" aria-pressed="false">⛶<span class="wide"> Full screen</span></button><button id="reset" aria-label="New battlefield">↻ New<span class="wide"> battlefield</span></button></div></header>
+<header><div><span class="eyebrow">FIELD SYSTEMS / ARTILLERY DUEL</span><h1>TORCHED <span>PLANET</span></h1></div><div class="head-actions"><button id="fullscreen" class="fs" aria-label="Enter fullscreen" aria-pressed="false">⛶<span class="wide"> Full screen</span></button><button id="modes" type="button">Modes</button><button id="reset" aria-label="New battlefield">↻ New<span class="wide"> battlefield</span></button></div></header>
 <p class="rotate">↻ Rotate your device for a bigger battlefield</p>
 <section class="hud" aria-label="Tank instruments">
 <div><small>SHOT POWER</small><strong id="power"></strong><span class="meter-wrap"><meter id="power-meter" min="0" max="100"></meter><i id="power-tick"></i></span></div>
@@ -22,6 +22,9 @@
 </section>
 <section class="field" aria-label="Battlefield">
 <div class="fieldbar"><span id="map"></span><span id="turn"></span><span id="wind"></span><span class="enemy" id="enemy"></span></div>
+<div class="matchline" id="matchline" hidden>
+  <strong id="local-p1">P1 · 0</strong><span id="local-turn" aria-live="polite"></span><strong id="local-p2">P2 · 0</strong>
+</div>
 <div class="board">
 <div class="stage">
 <canvas id="battle" width="1000" height="520" aria-label="Two tanks on destructible terrain"></canvas>
@@ -50,12 +53,27 @@
 <button class="primary fire" id="fire">FIRE <span>↗</span></button>
 </section>
 </main>
+<dialog id="mode-menu" aria-labelledby="mode-title" class="mode-menu">
+  <p class="eyebrow">FIELD SYSTEMS / SELECT MODE</p>
+  <h2 id="mode-title">Choose your duel</h2>
+  <div class="mode-choices">
+    <button id="pick-solo" class="mode-card" autofocus><span class="mode-icon" aria-hidden="true">01 / CPU</span><strong>Player vs Computer</strong><span>Take on the CPU. Earn upgrades across the endless campaign.</span></button>
+    <button id="pick-local" class="mode-card local-card"><span class="mode-icon" aria-hidden="true">01 / 02</span><strong>Player vs Player</strong><span>Share this screen. Take turns and race to three duel wins.</span></button>
+  </div>
+  <button id="resume-match" hidden>Resume current game</button>
+</dialog>
+<dialog id="duel-result" aria-labelledby="duel-title">
+  <p class="eyebrow" id="duel-heading">LOCAL MATCH</p>
+  <h2 id="duel-title"></h2>
+  <p id="duel-detail" class="muted"></p>
+  <div class="dialog-actions"><button id="next-duel" class="primary">Next duel →</button><button id="result-modes">Modes</button></div>
+</dialog>
 <dialog id="shop" aria-labelledby="shop-title">
 <div class="shophead"><div><span class="eyebrow" id="shop-turn"></span><h2 id="shop-title">Supply depot</h2></div><strong id="shop-cash"></strong></div>
 <p class="muted">Turn your shot rewards into shells, shields, and fuel.</p>
 <div class="catalog" id="catalog"></div>
 <p class="muted" id="shop-note" role="status">Select supplies or head straight to the field.</p>
-<button class="primary" id="deploy">DEPLOY TANK →</button>
+<div class="depot-actions"><button class="primary" id="deploy">DEPLOY TANK →</button><button id="shop-modes">Modes</button></div>
 </dialog>
 </body>
 </html>

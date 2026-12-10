@@ -5,6 +5,7 @@ All notable changes to this project are recorded here.
 ## [Unreleased]
 
 ### Added
+- **Local two-player matches and an opening mode picker.** Play the original CPU campaign or pass one device back and forth in a first-to-three match with separate player inventories.
 
 - **A tank favicon.** The tab now shows your Tank I chassis as a **16 × 16 art-pixel sprite** — `favicon.svg`, hand-authored text rather than a binary, so the no-assets, no-build-step rule survives untouched. It reuses the game's own colours (the Salt Flats sky bands, the `#c8cdb2` terrain rim, `#141e22` treads with `#80908a` wheels, the lime `#d5fa71` hull) and its 45° barrel with a muzzle brake is a **1 px stair** — the same shape the `PIXEL` raster gives a diagonal on the canvas, and the only treatment that stays sharp instead of antialiasing into a blurred wedge. `shape-rendering="crispEdges"` keeps every edge hard at 16, 32 and 180 px, and the file is fetched as `image/svg+xml` with no stray `/favicon.ico` request.
 - **A power gauge on your side of the battlefield.** The left edge now carries the mirror of the enemy shield gauge: a lime fill for your current shot power, a red line at the power of your last shot, and the number above. Because it is `.gauge` with a `.mine` modifier, both bars share one set of rules and scale together at every breakpoint.

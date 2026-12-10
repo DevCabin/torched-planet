@@ -63,7 +63,25 @@ dialog::backdrop{background:#10181bd9}
 .catalog button span{font-size:.78rem;color:var(--muted)}
 .catalog button i{width:11px;height:11px;border-radius:0;background:var(--swatch);box-shadow:0 0 0 1px #0008}
 .catalog button b{color:var(--lime);font-family:ui-monospace,monospace;font-size:.8rem}
-#deploy{width:100%;position:sticky;bottom:0}
+.depot-actions,.dialog-actions{display:flex;gap:8px}
+.depot-actions{position:sticky;bottom:0;background:#1a2429}
+#deploy{flex:1}
+.mode-menu .eyebrow,#duel-result .eyebrow{margin:0 0 .5rem}
+.mode-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:18px 0 8px}
+.mode-card{--mode-color:var(--lime);display:grid;gap:8px;align-content:start;text-align:left;min-height:126px;padding:14px;border-top:3px solid var(--mode-color);background:#222f35}
+.mode-card.local-card{--mode-color:var(--red)}
+.mode-card strong{font-size:clamp(1rem,3vw,1.3rem);color:var(--mode-color);letter-spacing:-.025em}
+.mode-card span{color:var(--muted);font-size:.87rem}
+.mode-card .mode-icon{font:800 .7rem ui-monospace,monospace;letter-spacing:.12em;color:var(--mode-color)}
+.mode-card:hover:not(:disabled){border-color:var(--mode-color)}
+.matchline{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 12px;border-bottom:1px solid var(--line);background:#1b2328;font:700 .76rem ui-monospace,monospace}
+.matchline[hidden],#resume-match[hidden]{display:none}
+#local-p1{color:var(--lime)}#local-p2{color:var(--red)}
+#local-turn{color:#edf3f0;text-align:center}
+.p2-turn .gauge.mine .gauge-track i,.p2-turn meter::-webkit-meter-optimum-value{background:var(--red)}
+.p2-turn .gauge.mine b,.p2-turn #cash{color:var(--red)}
+.p2-turn .status{border-left-color:var(--red)}
+@media(max-width:440px){.mode-choices{grid-template-columns:1fr}.mode-card{min-height:100px}.matchline{font-size:.64rem;padding:4px 7px}}
 @media(pointer:coarse),(max-width:720px){
 .touch{display:grid;gap:5px}.keys{display:none}
 .pad{display:grid;grid-template-columns:repeat(2,44px);gap:3px}

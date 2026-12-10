@@ -24,6 +24,7 @@
 
   window.addEventListener('load', () => {
     try {
+      $('pick-solo').click();
       check('boots at LEVEL 01 · ROUND 01', $('turn').textContent === 'LEVEL 01 · ROUND 01', $('turn').textContent);
       check('shop opens before the first turn', $('shop').open === true, String($('shop').open));
       check('wind is announced and mild', Math.abs(wind) <= WIND_MAX && /WIND/.test($('wind').textContent), $('wind').textContent);

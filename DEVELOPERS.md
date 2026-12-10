@@ -44,6 +44,8 @@ The entire game state is stored as module-scope variables in `game.js`. This "Si
 - **`effects`**: Temporary objects for explosions and fire.
 
 ### The Phase Machine
+
+The mode dialog starts a solo campaign or a local two-player match. In the campaign, `consoleSide()` is always 0; in local play it tracks `active`. Local play reuses the aiming, motion, shot, impact, and depot routines, but `finishShot()` opens the next human's depot, never the CPU aiming routine. The match dialog handles next duel, rematch, and returning to the mode picker.
 The game progresses through a cycle managed by a state machine:
 `reset()` ➔ `openShop()` ➔ `aim` ➔ `fire()` ➔ `flight` ➔ `finishShot()`
 

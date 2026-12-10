@@ -10,6 +10,12 @@
 
 ---
 
+### Play modes added (December 2026)
+
+The opening mode picker chooses the classic solo campaign or first-to-three local hot-seat play. In solo, the HUD and depot always belong to tank 0; the CPU owns tank 1. In local play, they follow `active`. `finishShot()` hands off through `openShop(message, next)` rather than entering the bot phase. The duel result awards one point to a survivor and no point for a draw. `setupDuel()` resets loadouts, fuel, and banks equally for each local duel while preserving the match score and alternating the starter. The local economy uses fixed base prices and rewards. Both players use the same keyboard or touchscreen; no networking or accounts.
+
+Run `node --test tools/modes.test.js` for mode routing, independent player state, winner/draw/rematch behavior, and the existing solo smoke checks. The sections below describe the original solo design unless noted otherwise.
+
 ## 0. Start here — the folder trap
 
 The project lives at **`/Users/george/GITHUB/torched-planet`**. That is the only copy.
